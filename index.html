@@ -61,6 +61,12 @@
       flex:1; min-width:0; padding:14px 18px; border-radius:24px; border:1px solid #3b82f6;
       background:#080c14; color:var(--text); font-size:15px; outline:none;
     }
+    .worker-config { display:flex; gap:8px; align-items:center; margin-top:12px; flex-wrap:wrap; }
+    .worker-config label { font-size:12px; color:var(--muted); }
+    .worker-config input {
+      flex:1; min-width:220px; padding:8px 10px; border-radius:7px; border:1px solid var(--border);
+      background:#080c14; color:var(--text); font-size:13px;
+    }
     .status { font-size:12px; color:var(--muted); margin-top:8px; display:flex; justify-content:space-between; flex-wrap:wrap; }
     .grid { display:grid; grid-template-columns:1.2fr .8fr; gap:16px; margin-top:16px; }
     @media (max-width:860px) { .grid { grid-template-columns:1fr; } .search-row { flex-direction:column; } .search-row button { min-height:44px; } }
@@ -133,6 +139,12 @@
     <div class="status">
       <span id="status-msg">Ready — interactive CAD, prototype estimate, and secure search integration are active.</span>
       <span>No API key is stored in this public page</span>
+    </div>
+    <div class="worker-config">
+      <label for="worker-url">Private Cloudflare Worker URL</label>
+      <input id="worker-url" type="url" inputmode="url" placeholder="https://your-worker.your-subdomain.workers.dev" autocomplete="url">
+      <button class="btn" type="button" onclick="saveWorkerUrl()">Save on this device</button>
+      <button class="btn" type="button" onclick="clearWorkerUrl()">Clear</button>
     </div>
   </div>
 
@@ -242,6 +254,33 @@ function setMode(mode,btn){
   };
   speakAvatars(labels[mode][0],labels[mode][1]);
 }
+function getWorkerUrl(){
+  return document.getElementById("worker-url").value.trim();
+}
+function validateWorkerUrl(value){
+  let url;
+  try{url=new URL(value);}catch{return null;}
+  if(url.protocol!=="https:"||url.username||url.password||url.search||url.hash)return null;
+  return url.origin+url.pathname.replace(/\/+$/,"");
+}
+function saveWorkerUrl(){
+  const field=document.getElementById("worker-url");
+  const value=field.value.trim();
+  if(!value){localStorage.removeItem("zephyr_worker_url");field.value="";document.getElementById("status-msg").textContent="Worker URL cleared.";return;}
+  const url=validateWorkerUrl(value);
+  if(!url){
+    document.getElementById("status-msg").textContent="Use an HTTPS Worker URL without credentials, query parameters, or fragments.";
+    return;
+  }
+  localStorage.setItem("zephyr_worker_url",url);
+  field.value=url;
+  document.getElementById("status-msg").textContent="Worker URL saved on this device. Test it with a search.";
+}
+function clearWorkerUrl(){
+  localStorage.removeItem("zephyr_worker_url");
+  document.getElementById("worker-url").value="";
+  document.getElementById("status-msg").textContent="Worker URL cleared. Search will use demo mode.";
+}
 async function executeSearch(){
   const q=document.getElementById("query-input").value.trim();
   if(!q){document.getElementById("query-input").focus();return;}
@@ -249,8 +288,12 @@ async function executeSearch(){
   status.textContent=`⏳ Preparing ${currentMode} response in ${currentLang}...`;
   speakAvatars(`Searching for '${q}'...`,"Preparing the engineering view and citations...");
 
-  const workerUrl=new URLSearchParams(location.search).get("worker")||localStorage.getItem("zephyr_worker_url")||"";
+  const workerUrl=validateWorkerUrl(getWorkerUrl());
   if(!workerUrl){
+    if(getWorkerUrl()){
+      status.textContent="Invalid Worker URL — use HTTPS without credentials, query parameters, or fragments.";
+      return;
+    }
     const result=`Public Demo Search: ${q}\n\nThis public frontend intentionally has no API key. Configure a private Cloudflare Worker URL to enable grounded AI search and Google citations.`;
     lastText=result;
     document.getElementById("out-title").textContent=`📊 Search (${currentMode} | ${currentLang})`;
@@ -280,7 +323,7 @@ async function executeSearch(){
   };
   try{
     const res=await fetch(workerUrl,{method:"POST",headers:{ "Content-Type":"application/json"},body:JSON.stringify({model:"gemini-2.5-flash",payload})});
-    const data=await res.json();
+    const data=await res.json().catch(()=>({error:{message:"Worker returned an invalid response."}}));
     if(!res.ok) throw new Error(data.error?.message||"Worker API error");
     lastText=data.candidates?.[0]?.content?.parts?.map(p=>p.text).filter(Boolean).join("\n")||"No result.";
     document.getElementById("out-title").textContent=`📊 Output (${currentMode} | ${currentLang})`;
@@ -293,8 +336,12 @@ async function executeSearch(){
       card.style.display="block";
       webSources.forEach(s=>{
         const li=document.createElement("li"),link=document.createElement("a");
-        link.href=s.uri;link.target="_blank";link.rel="noopener noreferrer";
-        link.textContent=s.title||s.uri;li.appendChild(link);list.appendChild(li);
+        try{
+          const sourceUrl=new URL(s.uri);
+          if(sourceUrl.protocol!=="https:")return;
+          link.href=sourceUrl.href;link.target="_blank";link.rel="noopener noreferrer";
+          link.textContent=s.title||sourceUrl.href;li.appendChild(link);list.appendChild(li);
+        }catch{}
       });
     }else card.style.display="none";
     status.textContent=`✅ Live response completed (${currentLang})`;
@@ -368,6 +415,9 @@ function switchMesh(type){
   scene.add(mesh);speakAvatars(`${type.toUpperCase()} sample model loaded.`,"Drag the model to inspect it.");
 }
 window.addEventListener("load",()=>{
+  const params=new URLSearchParams(location.search);
+  const configured=params.get("worker")||localStorage.getItem("zephyr_worker_url")||"";
+  if(configured)document.getElementById("worker-url").value=configured;
   if(window.THREE)init3D();else{
     document.getElementById("cad-viewport").innerHTML='<span class="cad-tag">3D library unavailable in this connection</span>';
   }
