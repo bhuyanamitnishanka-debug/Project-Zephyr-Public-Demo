@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080c14">
+  <title>Project Zephyr | Live AI-CAD Demo</title>
+  <link rel="icon" href="data:,">
+  <script src="./three.min.js"></script>
+  <style>
+    :root {
+      --bg:#080c14; --panel:#101726; --card:#162033; --border:#25344d;
+      --text:#f1f5f9; --muted:#94a3b8; --blue:#3b82f6; --cyan:#06b6d4;
+      --green:#10b981; --amber:#f59e0b;
+    }
+    * { box-sizing:border-box; }
+    body {
+      margin:0; font-family:'Segoe UI',system-ui,sans-serif;
+      background:radial-gradient(circle at top,#131d33 0%,var(--bg) 70%);
+      color:var(--text); padding:16px;
+    }
+    .container { max-width:1120px; margin:auto; }
+    header {
+      display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;
+      padding:14px 18px; background:var(--panel); border:1px solid var(--border); border-radius:14px;
+    }
+    .brand h1 {
+      margin:0; font-size:20px;
+      background:linear-gradient(90deg,#60a5fa,#22d3ee);
+      -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+    }
+    .brand p { margin:3px 0 0; font-size:12px; color:var(--muted); }
+    .live-pill {
+      background:rgba(16,185,129,.15); color:#34d399; border:1px solid rgba(16,185,129,.45);
+      padding:4px 10px; border-radius:999px; font-size:11px; font-weight:700;
+    }
+    .btn {
+      padding:8px 14px; border-radius:8px; border:1px solid var(--border);
+      background:var(--card); color:var(--text); cursor:pointer; font-weight:600;
+      font-size:13px; text-decoration:none; display:inline-block; transition:.15s;
+    }
+    .btn:hover { border-color:var(--cyan); transform:translateY(-1px); }
+    .btn.active,.btn-blue { background:var(--blue); border-color:var(--blue); color:#fff; }
+    .btn-green { background:var(--green); border-color:var(--green); color:#042f2e; }
+    .btn-amber { background:var(--amber); border-color:var(--amber); color:#271700; }
+    .avatar-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:12px; margin-top:14px; }
+    .avatar-card { display:flex; align-items:center; gap:12px; background:var(--card); border-radius:14px; padding:12px; }
+    .avatar-icon {
+      width:52px; height:52px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+      font-size:26px; flex-shrink:0; border:2px solid #fff;
+    }
+    .speech-bubble { background:#080c14; border-radius:10px; padding:8px 12px; flex:1; font-size:13px; line-height:1.4; }
+    .search-box {
+      background:var(--panel); border:1px solid var(--border); border-radius:14px;
+      padding:18px; margin-top:14px; box-shadow:0 10px 25px rgba(0,0,0,.35);
+    }
+    .toolbar { display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+    .group { display:flex; gap:6px; flex-wrap:wrap; }
+    .search-row { display:flex; gap:10px; }
+    .search-row input {
+      flex:1; min-width:0; padding:14px 18px; border-radius:24px; border:1px solid #3b82f6;
+      background:#080c14; color:var(--text); font-size:15px; outline:none;
+    }
+    .status { font-size:12px; color:var(--muted); margin-top:8px; display:flex; justify-content:space-between; flex-wrap:wrap; }
+    .grid { display:grid; grid-template-columns:1.2fr .8fr; gap:16px; margin-top:16px; }
+    @media (max-width:860px) { .grid { grid-template-columns:1fr; } .search-row { flex-direction:column; } .search-row button { min-height:44px; } }
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:16px; }
+    .card h3 { margin:0 0 10px; font-size:15px; color:#38bdf8; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    #output-text { white-space:pre-wrap; line-height:1.65; font-size:14.5px; color:#e2e8f0; max-height:320px; overflow-y:auto; }
+    #sources-list { margin:0; padding-left:18px; font-size:13px; }
+    #sources-list a { color:#38bdf8; text-decoration:none; }
+    #cad-viewport { width:100%; height:230px; background:#060911; border:1px solid var(--border); border-radius:10px; position:relative; overflow:hidden; cursor:grab; }
+    .cad-tag { position:absolute; top:8px; left:10px; z-index:2; font-size:11px; color:#38bdf8; background:rgba(8,12,20,.8); padding:4px 8px; border-radius:6px; }
+    pre#scad-preview { background:#060911; border:1px solid var(--border); border-radius:8px; padding:10px; font-size:12px; color:#a5f3fc; margin:10px 0 0; overflow-x:auto; }
+    .acq-banner {
+      margin-top:16px; background:linear-gradient(135deg,#101726 0%,#0f2942 100%);
+      border:1px solid #2563eb; border-radius:14px; padding:18px;
+      display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;
+    }
+    .estimator { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
+    .estimator select { width:100%; padding:8px; border-radius:7px; border:1px solid var(--border); background:#080c14; color:#fff; }
+    #quote-out { color:#fbbf24; font-weight:700; font-size:13px; margin-top:10px; }
+    .office-bar { margin-top:16px; background:#101726; border:1px solid #25344d; border-radius:14px; padding:18px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="brand">
+      <h1>⚡ Project Zephyr — Interactive AI-CAD & Live Research Workstation</h1>
+      <p>Public demonstration • Private implementation and credentials remain protected</p>
+    </div>
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <span class="live-pill">● LIVE DEMO EDITION</span>
+      <a href="mailto:bhuyanamitnishanka@gmail.com?subject=Project%20Zephyr%20Commercial%20Enquiry" class="btn btn-amber">🤝 Acquire IP / Book Demo</a>
+    </div>
+  </header>
+
+  <div class="avatar-grid">
+    <div class="avatar-card" style="border:2px solid #38bdf8; box-shadow:3px 3px 0 #0284c7;">
+      <div class="avatar-icon" style="background:linear-gradient(135deg,#0284c7,#38bdf8)">🧙‍♂️</div>
+      <div class="speech-bubble" style="border:1px solid #38bdf8">
+        <strong style="font-size:11px;color:#38bdf8">AVATAR 1 • RESEARCH GUIDE</strong>
+        <p id="av1-text" style="margin:4px 0 0">"Search in Odia, Hindi, or English. Connect a private Worker to enable grounded live research."</p>
+      </div>
+    </div>
+    <div class="avatar-card" style="border:2px solid #f59e0b; box-shadow:3px 3px 0 #d97706;">
+      <div class="avatar-icon" style="background:linear-gradient(135deg,#d97706,#fbbf24)">🤖</div>
+      <div class="speech-bubble" style="border:1px solid #f59e0b">
+        <strong style="font-size:11px;color:#fbbf24">AVATAR 2 • CAD & FOUNDRY MASTER</strong>
+        <p id="av2-text" style="margin:4px 0 0">"Drag the 3D model, inspect a sample OpenSCAD part, and estimate a prototype."</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="search-box">
+    <div class="toolbar">
+      <div class="group">
+        <button class="btn mode-btn active" onclick="setMode('SEARCH',this)">🌐 Live Search</button>
+        <button class="btn mode-btn" onclick="setMode('CAD',this)">⚙️ 3D CAD & Engineering</button>
+        <button class="btn mode-btn" onclick="setMode('MATH',this)">📐 Math & Sulba Sutras</button>
+      </div>
+      <div class="group">
+        <button class="btn lang-btn active" onclick="setLang('Odia',this)">ଓଡ଼ିଆ</button>
+        <button class="btn lang-btn" onclick="setLang('Hindi',this)">हिन्दी</button>
+        <button class="btn lang-btn" onclick="setLang('English',this)">English</button>
+      </div>
+    </div>
+    <div class="search-row">
+      <input id="query-input" type="text" placeholder="Ask about ISRO missions, bronze casting, CAD dimensions, or a²+b²+c²..." onkeydown="if(event.key==='Enter') executeSearch()">
+      <button class="btn btn-blue" style="border-radius:24px;padding:0 26px" onclick="executeSearch()">🔍 Search</button>
+    </div>
+    <div class="status">
+      <span id="status-msg">Ready — interactive CAD, prototype estimate, and secure search integration are active.</span>
+      <span>No API key is stored in this public page</span>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div class="card">
+        <h3><span id="out-title">📊 Live Research & Engineering Intelligence</span><button class="btn" style="padding:3px 10px;font-size:11px" onclick="copyResult()">📋 Copy</button></h3>
+        <div id="output-text">Enter a topic above. When connected to a private Cloudflare Worker, results can include grounded Google search citations while the API key stays hidden.</div>
+      </div>
+      <div id="sources-card" class="card" style="display:none">
+        <h3>🔗 Verified Search Sources</h3>
+        <ul id="sources-list"></ul>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div class="card">
+        <h3>
+          <span>🧊 Interactive 3D CAD Preview</span>
+          <div style="display:flex;gap:4px">
+            <button class="btn" style="padding:3px 8px;font-size:11px" onclick="switchMesh('gear')">Gear</button>
+            <button class="btn" style="padding:3px 8px;font-size:11px" onclick="switchMesh('turbine')">Turbine</button>
+            <button class="btn" style="padding:3px 8px;font-size:11px" onclick="switchMesh('frame')">Frame</button>
+          </div>
+        </h3>
+        <div id="cad-viewport"><span class="cad-tag">Drag to rotate • sample model</span></div>
+        <pre id="scad-preview">module zephyr_part() {
+  difference() {
+    cylinder(h=16,r=30,$fn=64);
+    translate([0,0,-1]) cylinder(h=18,r=10,$fn=32);
+  }
+}
+zephyr_part();</pre>
+      </div>
+      <div class="card">
+        <h3>🧮 Prototype Cost Estimator</h3>
+        <div class="estimator">
+          <select id="mat-select" onchange="updateQuote()" aria-label="Prototype material">
+            <option value="2500">3D Printed Polymer</option>
+            <option value="5200">Lost-Wax Bronze / Brass</option>
+            <option value="8500">CNC Aluminum / Steel</option>
+          </select>
+          <select id="size-select" onchange="updateQuote()" aria-label="Prototype size">
+            <option value="1">Small (&lt;15 cm)</option>
+            <option value="1.8">Medium (15–40 cm)</option>
+            <option value="3.2">Industrial (40+ cm)</option>
+          </select>
+        </div>
+        <div id="quote-out">Est. Cost: ₹2,500 – ₹3,375 | Delivery: 5–7 Days</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="acq-banner">
+    <div>
+      <h3 style="margin:0 0 5px">🏭 Commercial IP & Prototype Enquiries</h3>
+      <p style="margin:0;font-size:13px;color:#cbd5e1">Public frontend only. Commercial rights, original source, and private AI infrastructure are never exposed in this demo.</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a href="https://www.dropbox.com/request" target="_blank" rel="noopener noreferrer" class="btn btn-green">⬆️ Upload Blueprint</a>
+      <a href="mailto:bhuyanamitnishanka@gmail.com?subject=Project%20Zephyr%20Walkthrough" class="btn btn-blue">📹 Book a Walkthrough</a>
+    </div>
+  </div>
+
+  <div class="office-bar">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+      <div>
+        <h3 style="margin:0;font-size:16px;color:#60a5fa">🪟 Microsoft Office Export Bridge</h3>
+        <p style="margin:4px 0 0;font-size:12.5px;color:#94a3b8">Export the current result to Word, Excel, or a PowerPoint outline.</p>
+      </div>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button type="button" class="btn" onclick="exportToMSWord()">📘 Export to Word (.doc)</button>
+      <button type="button" class="btn" onclick="exportToMSExcel()">📗 Export to Excel (.csv)</button>
+      <button type="button" class="btn" onclick="exportToMSPowerPoint()">📙 Export Deck Outline (.txt)</button>
+      <a href="https://copilot.microsoft.com/" target="_blank" rel="noopener noreferrer" class="btn btn-blue">🤖 Open MS Copilot</a>
+      <a href="https://m365.cloud.microsoft/" target="_blank" rel="noopener noreferrer" class="btn">☁️ Open Microsoft 365</a>
+    </div>
+  </div>
+</div>
+
+<script>
+let currentLang="Odia", currentMode="SEARCH", lastText="";
+
+function speakAvatars(m1,m2){
+  if(m1) document.getElementById("av1-text").textContent=m1;
+  if(m2) document.getElementById("av2-text").textContent=m2;
+}
+function setLang(lang,btn){
+  currentLang=lang;
+  document.querySelectorAll(".lang-btn").forEach(b=>b.classList.remove("active"));
+  btn.classList.add("active");
+  const msg={
+    Odia:["ଓଡ଼ିଆ ଭାଷା ଚୟନ ହୋଇଛି — ସର୍ଚ୍ଚ କରନ୍ତୁ!","ଓଡ଼ିଆରେ CAD ଏବଂ ପ୍ରୋଟୋଟାଇପ୍ ତଥ୍ୟ ପ୍ରସ୍ତୁତ ଅଛି!"],
+    Hindi:["हिन्दी भाषा चुनी गई — लाइव सर्च करें!","हिन्दी में 3D CAD और प्रोटोटाइप जानकारी तैयार है!"],
+    English:["English selected — ask any web or engineering query!","3D CAD and prototype specifications are ready in English!"]
+  };
+  speakAvatars(msg[lang][0],msg[lang][1]);
+}
+function setMode(mode,btn){
+  currentMode=mode;
+  document.querySelectorAll(".mode-btn").forEach(b=>b.classList.remove("active"));
+  btn.classList.add("active");
+  const labels={
+    SEARCH:["Grounded live research is selected.","Switch to CAD to inspect a sample model."],
+    CAD:["Engineering and material information mode is ready.","Drag a 3D model or change its shape above."],
+    MATH:["Math and Sulba Sutra mode is ready.","Enter an equation or geometric problem."]
+  };
+  speakAvatars(labels[mode][0],labels[mode][1]);
+}
+async function executeSearch(){
+  const q=document.getElementById("query-input").value.trim();
+  if(!q){document.getElementById("query-input").focus();return;}
+  const status=document.getElementById("status-msg");
+  status.textContent=`⏳ Preparing ${currentMode} response in ${currentLang}...`;
+  speakAvatars(`Searching for '${q}'...`,"Preparing the engineering view and citations...");
+
+  const workerUrl=new URLSearchParams(location.search).get("worker")||localStorage.getItem("zephyr_worker_url")||"";
+  if(!workerUrl){
+    const result=`Public Demo Search: ${q}\n\nThis public frontend intentionally has no API key. Configure a private Cloudflare Worker URL to enable grounded AI search and Google citations.`;
+    lastText=result;
+    document.getElementById("out-title").textContent=`📊 Search (${currentMode} | ${currentLang})`;
+    document.getElementById("output-text").textContent=result;
+    const card=document.getElementById("sources-card"),list=document.getElementById("sources-list");
+    list.innerHTML="";
+    const li=document.createElement("li");
+    const link=document.createElement("a");
+    link.href=`https://www.google.com/search?q=${encodeURIComponent(q)}`;
+    link.target="_blank";link.rel="noopener noreferrer";
+    link.textContent=`Open Google Search: ${q}`;
+    li.appendChild(link);list.appendChild(li);card.style.display="block";
+    status.textContent="Demo mode — open the Google Search result or connect a private Worker.";
+    speakAvatars("The public demo has no exposed API key.","Use the Google link below for live search.");
+    return;
+  }
+  const rules={
+    SEARCH:"Use Google Search grounding. Provide accurate verifiable facts and concise verified sources.",
+    CAD:"Provide dimensions, materials, lost-wax/CNC specifications, and assembly steps.",
+    MATH:"Treat a2, b2, c2 as exponents (a², b², c²). Solve step-by-step."
+  };
+  const payload={
+    contents:[{parts:[{text:q}]}],
+    systemInstruction:{parts:[{text:`You are Project Zephyr. ${rules[currentMode]} Respond strictly in ${currentLang}.`}]},
+    generationConfig:{temperature:.2},
+    ...(currentMode==="SEARCH"?{tools:[{googleSearch:{}}]}:{})
+  };
+  try{
+    const res=await fetch(workerUrl,{method:"POST",headers:{ "Content-Type":"application/json"},body:JSON.stringify({model:"gemini-2.5-flash",payload})});
+    const data=await res.json();
+    if(!res.ok) throw new Error(data.error?.message||"Worker API error");
+    lastText=data.candidates?.[0]?.content?.parts?.map(p=>p.text).filter(Boolean).join("\n")||"No result.";
+    document.getElementById("out-title").textContent=`📊 Output (${currentMode} | ${currentLang})`;
+    document.getElementById("output-text").textContent=lastText;
+    const chunks=data.candidates?.[0]?.groundingMetadata?.groundingChunks||[];
+    const list=document.getElementById("sources-list"),card=document.getElementById("sources-card");
+    list.innerHTML="";
+    const webSources=chunks.map(c=>c.web).filter(Boolean);
+    if(webSources.length){
+      card.style.display="block";
+      webSources.forEach(s=>{
+        const li=document.createElement("li"),link=document.createElement("a");
+        link.href=s.uri;link.target="_blank";link.rel="noopener noreferrer";
+        link.textContent=s.title||s.uri;li.appendChild(link);list.appendChild(li);
+      });
+    }else card.style.display="none";
+    status.textContent=`✅ Live response completed (${currentLang})`;
+    speakAvatars("The answer and verified sources are ready.","You can inspect or estimate a matching prototype.");
+  }catch(err){
+    status.textContent=`❌ ${err.message}`;
+    speakAvatars("The secure search connection could not complete.","No credentials or private backend code are exposed.");
+  }
+}
+function updateQuote(){
+  const base=Number(document.getElementById("mat-select").value);
+  const mult=Number(document.getElementById("size-select").value);
+  const low=Math.round(base*mult),high=Math.round(low*1.35);
+  const days=mult===1?"5–7 Days":mult<3?"10–14 Days":"3–4 Weeks";
+  const text=`Est. Cost: ₹${low.toLocaleString("en-IN")} – ₹${high.toLocaleString("en-IN")} | Delivery: ${days}`;
+  document.getElementById("quote-out").textContent=text;
+  speakAvatars("The prototype estimate is updated.",text);
+}
+function copyResult(){if(lastText)navigator.clipboard.writeText(lastText);}
+function downloadFile(name,mime,content){
+  const blob=new Blob([content],{type:mime}),a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function requireResult(){if(!lastText){alert("Run a search or engineering query first.");return false;}return true;}
+function exportToMSWord(){
+  if(!requireResult())return;
+  downloadFile("Project_Zephyr_Report.doc","application/msword",
+    `<html><head><meta charset="utf-8"><title>Project Zephyr Report</title></head><body><h2>Project Zephyr Technical Report</h2><p><strong>Mode:</strong> ${currentMode} | <strong>Language:</strong> ${currentLang}</p><hr><pre>${lastText.replace(/&/g,"&amp;").replace(/</g,"&lt;")}</pre></body></html>`);
+}
+function exportToMSExcel(){
+  if(!requireResult())return;
+  const quote=document.getElementById("quote-out").textContent;
+  const row=["Project","Mode","Language","Prototype Estimate","Technical Summary"];
+  const data=["Project Zephyr",currentMode,currentLang,quote,lastText.slice(0,1000)];
+  const csv=[row,data].map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n");
+  downloadFile("Project_Zephyr_BOM_Estimate.csv","text/csv;charset=utf-8",csv);
+}
+function exportToMSPowerPoint(){
+  if(!requireResult())return;
+  const text=`SLIDE 1: PROJECT ZEPHYR\nPublic AI-CAD & Prototype Workstation (${currentMode})\n\nSLIDE 2: FINDINGS\n${lastText.slice(0,800)}\n\nSLIDE 3: ESTIMATE\n${document.getElementById("quote-out").textContent}`;
+  downloadFile("Project_Zephyr_PowerPoint_Outline.txt","text/plain;charset=utf-8",text);
+}
+
+let scene,camera,renderer,mesh;
+function init3D(){
+  const el=document.getElementById("cad-viewport");
+  scene=new THREE.Scene();
+  camera=new THREE.PerspectiveCamera(45,el.clientWidth/el.clientHeight,.1,1000);
+  camera.position.set(0,2,4);camera.lookAt(0,0,0);
+  renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+  renderer.setSize(el.clientWidth,el.clientHeight);el.appendChild(renderer.domElement);
+  scene.add(new THREE.DirectionalLight(0x60a5fa,1.5),new THREE.AmbientLight(0xffffff,.5));
+  const grid=new THREE.GridHelper(6,12,0x1e3a8a,0x172554);grid.position.y=-1;scene.add(grid);
+  let dragging=false,prevX=0;
+  renderer.domElement.addEventListener("pointerdown",e=>{dragging=true;prevX=e.clientX;renderer.domElement.setPointerCapture(e.pointerId)});
+  renderer.domElement.addEventListener("pointermove",e=>{if(dragging&&mesh){mesh.rotation.y+=(e.clientX-prevX)*.01;prevX=e.clientX;}});
+  renderer.domElement.addEventListener("pointerup",()=>dragging=false);
+  switchMesh("gear");
+  (function loop(){requestAnimationFrame(loop);if(mesh&&!dragging)mesh.rotation.y+=.008;renderer.render(scene,camera);})();
+  addEventListener("resize",()=>{
+    camera.aspect=el.clientWidth/el.clientHeight;camera.updateProjectionMatrix();renderer.setSize(el.clientWidth,el.clientHeight);
+  });
+}
+function switchMesh(type){
+  if(!scene)return;
+  if(mesh)scene.remove(mesh);
+  const geom=type==="gear"?new THREE.TorusKnotGeometry(.85,.25,90,16):
+    type==="turbine"?new THREE.ConeGeometry(1,1.8,16,1,true):new THREE.BoxGeometry(1.5,1.1,1.5);
+  mesh=new THREE.Mesh(geom,new THREE.MeshStandardMaterial({color:0x38bdf8,metalness:.6,roughness:.25}));
+  scene.add(mesh);speakAvatars(`${type.toUpperCase()} sample model loaded.`,"Drag the model to inspect it.");
+}
+window.addEventListener("load",()=>{
+  if(window.THREE)init3D();else{
+    document.getElementById("cad-viewport").innerHTML='<span class="cad-tag">3D library unavailable in this connection</span>';
+  }
+  updateQuote();
+});
+</script>
+</body>
+</html>
